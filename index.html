@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1abc9c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Consultorio</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <img src="icon-192.png" alt="" class="logo">
+  <h1 id="titulo">Consultorio</h1>
+  <button class="icon-btn" data-act="go" data-t="ajustes" aria-label="Ajustes">⚙</button>
+</header>
+
+<main id="main"></main>
+
+<nav class="nav">
+  <button data-act="go" data-t="inicio" class="on"><span>🏠</span>Inicio</button>
+  <button data-act="go" data-t="agenda"><span>📅</span>Agenda</button>
+  <button data-act="go" data-t="cobros"><span>💵</span>Caja</button>
+  <button data-act="go" data-t="pacientes"><span>👤</span>Pacientes</button>
+  <button data-act="go" data-t="reportes"><span>📊</span>Reportes</button>
+</nav>
+
+<div id="sheet" class="sheet"></div>
+<div id="toast" class="toast"></div>
+<div id="lock" class="lock" hidden>
+  <img src="icon-512.png" alt="" class="lock-logo">
+  <p>Ingresá tu PIN</p>
+  <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+</div>
+<input type="file" id="file-restore" accept="application/json,.json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
