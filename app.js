@@ -309,7 +309,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v8</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v9</p>`;
   }
 };
 
@@ -504,7 +504,6 @@ function formCita(c, preset = {}) {
       `<label><input type="radio" name="estado" value="${e}" ${e === c.estado ? 'checked' : ''}><span>${e[0].toUpperCase() + e.slice(1)}</span></label>`).join('')}</div></div>` : ''}
     <button class="btn primary full">Guardar cita</button>
     ${c ? `${waBtn(p0?.tel, msgCita(c), '💬 Enviar recordatorio', 'btn wa full')}
-      <button type="button" class="btn full" data-act="nuevo-trat" data-pid="${c.pacienteId}">🦷 Registrar tratamiento</button>
       <button type="button" class="btn danger full" data-act="borrar-cita" data-id="${c.id}">Borrar cita</button>` : ''}
     </form>`, async d => {
       const p = asegurarPac(d.pac); if (!p) return false;
