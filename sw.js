@@ -1,4 +1,4 @@
-const CACHE = 'odonto-v4';
+const CACHE = 'odonto-v5';
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

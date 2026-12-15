@@ -167,8 +167,9 @@ const VISTAS = {
       <h2>Citas de hoy · ${citas.length}</h2>
       ${citas.length ? `<div class="lista">${citas.map(itemCita).join('')}</div>` : `<div class="lista"><div class="vacio">No hay citas para hoy</div></div>`}
       <h2>Acciones rápidas</h2>
-      <div class="acciones">
-        <button class="btn primary" data-act="nuevo-cobro">💵 Cobro</button>
+      <div class="acciones" style="grid-template-columns:1fr 1fr">
+        <button class="btn primary" data-act="nuevo-trat">🦷 Tratamiento</button>
+        <button class="btn" data-act="nuevo-cobro">💵 Cobrar cuota</button>
         <button class="btn" data-act="nueva-cita">📅 Cita</button>
         <button class="btn" data-act="nuevo-gasto">🧾 Gasto</button>
       </div>`;
@@ -214,7 +215,7 @@ const VISTAS = {
         <div class="centro">${nomMes(m)}</div><button class="mini" data-act="mes-caja" data-n="1">›</button></div>
       <div class="kpis" style="margin-bottom:12px"><div class="kpi grande" style="${ing ? '' : 'background:#e74c3c'}">
         <small>Total ${ing ? 'cobrado' : 'gastado'} · ${lista.length} movimiento${lista.length === 1 ? '' : 's'}</small><b>${gs(sum(lista))}</b></div></div>
-      ${ing ? `<button class="btn primary full" data-act="nuevo-cobro" style="margin:0 0 4px">+ Cobro</button>`
+      ${ing ? `<button class="btn primary full" data-act="nuevo-cobro" style="margin:0 0 4px">+ Cobrar cuota</button>`
             : `<button class="btn primary full" data-act="nuevo-gasto" style="margin:0 0 4px">+ Gasto</button>`}
       <div class="lista" style="margin-top:10px">${html || `<div class="vacio">Sin ${ing ? 'cobros' : 'gastos'} este mes</div>`}</div>`;
   },
@@ -291,7 +292,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v4</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v5</p>`;
   }
 };
 
@@ -335,12 +336,12 @@ function atras() { hojaActual = pila.pop(); hojaActual(); }
 // después de guardar/borrar: vuelve a la ventana anterior (actualizada) o cierra
 function volver() { render(); if (pila.length) atras(); else cerrarHoja(); }
 const ABRE_HOJA = new Set(['nuevo-cobro', 'nuevo-trat', 'editar-trat', 'nuevo-gasto', 'editar-gasto', 'nueva-cita',
-  'editar-cita', 'nuevo-pac', 'editar-pac', 'ficha', 'ver-pago', 'editar-cat']);
+  'editar-cita', 'nuevo-pac', 'editar-pac', 'ficha', 'ver-pago', 'editar-cat', 'trat-desde-cobro']);
 
 const campoPac = (p, opc = '') => `<label>Paciente<input name="pac" id="f-pac" list="dl-pac" value="${p ? esc(pacLabel(p)) : ''}"
   placeholder="Buscar o escribir uno nuevo" required autocomplete="off" ${opc}></label>
   <datalist id="dl-pac">${activos().map(x => `<option value="${esc(pacLabel(x))}"></option>`).join('')}</datalist>`;
-const campoConcepto = (v = '') => `<label>Tratamiento / concepto<input name="concepto" id="f-concepto" list="dl-cat" value="${esc(v)}" required autocomplete="off"></label>
+const campoConcepto = (v = '') => `<label>Tratamiento / concepto<input name="concepto" id="f-concepto" list="dl-cat" value="${esc(v)}" required autocomplete="off" placeholder="Ej: Consulta, Limpieza, Endodoncia del 45"></label>
   <datalist id="dl-cat">${D.catalogo.map(c => `<option value="${esc(c.nombre)}"></option>`).join('')}</datalist>`;
 const campoMetodo = (v = 'Efectivo') => `<div class="campo">Forma de pago<div class="seg" style="margin:4px 0 0">${METODOS.map(m =>
   `<label><input type="radio" name="metodo" value="${m}" ${m === v ? 'checked' : ''}><span>${m}</span></label>`).join('')}</div></div>`;
@@ -359,49 +360,53 @@ document.addEventListener('input', e => {
 
 // ---------- formularios ----------
 function formCobro(pid) {
-  const sh = hoja('Nuevo cobro', `<form>
+  const sh = hoja('Cobrar cuota', `<form>
     ${campoPac(pid ? pac(pid) : null)}
-    <label>Aplicar a<select name="aplica" id="f-aplica"></select></label>
-    <div id="f-suelto">${campoConcepto()}</div>
-    ${campoMonto('monto', 'Monto (Gs)')}
-    ${campoMetodo()}
-    <label>Fecha<input name="fecha" type="date" value="${hoy()}" required></label>
-    <button class="btn primary full">Guardar cobro</button></form>`, async d => {
-      const p = asegurarPac(d.pac); if (!p) return false;
+    <div id="f-sin-saldo" hidden>
+      <p class="aviso" style="display:block">Este paciente no tiene saldos pendientes.<br>Para cobrar una consulta o un tratamiento nuevo, registralo como tratamiento.</p>
+      <button type="button" class="btn primary full" id="f-ir-trat" data-act="trat-desde-cobro">🦷 Registrar tratamiento</button>
+    </div>
+    <div id="f-con-saldo">
+      <label>Aplicar a<select name="aplica" id="f-aplica"></select></label>
+      ${campoMonto('monto', 'Monto (Gs)')}
+      ${campoMetodo()}
+      <label>Fecha<input name="fecha" type="date" value="${hoy()}" required></label>
+      <button class="btn primary full">Guardar cobro</button>
+    </div></form>`, async d => {
+      const p = resolverPac(d.pac); if (!p) return false;
+      const t = D.tratamientos.find(x => x.id === d.aplica); if (!t) return false;
       const monto = num(d.monto); if (monto <= 0) { alert('Ingresá un monto.'); return false; }
-      const t = d.aplica ? D.tratamientos.find(x => x.id === d.aplica) : null;
-      if (t && monto > saldoT(t) && !confirm(`El monto supera el saldo (${gs(saldoT(t))}). ¿Guardar igual?`)) return false;
-      if (!t && !d.concepto.trim()) { alert('Indicá el concepto.'); return false; }
-      D.pagos.push({ id: uid(), ts: Date.now(), fecha: d.fecha, pacienteId: p.id, tratamientoId: t?.id || null,
-        concepto: t ? t.concepto : d.concepto.trim(), monto, metodo: d.metodo || 'Efectivo' });
+      if (monto > saldoT(t) && !confirm(`El monto supera el saldo (${gs(saldoT(t))}). ¿Guardar igual?`)) return false;
+      D.pagos.push({ id: uid(), ts: Date.now(), fecha: d.fecha, pacienteId: p.id, tratamientoId: t.id,
+        concepto: t.concepto, monto, metodo: d.metodo || 'Efectivo' });
       await guardar(); toast('Cobro guardado ✓');
     });
-  const fPac = $('#f-pac', sh), fAp = $('#f-aplica', sh), fCon = $('#f-concepto', sh), fMon = $('#f-monto', sh);
-  const actAplica = () => {
-    const v = fAp.value; $('#f-suelto', sh).hidden = !!v; fCon.required = !v;
-    if (v) { const t = D.tratamientos.find(x => x.id === v); fMon.value = ''; fMon.placeholder = 'Saldo: ' + gs(saldoT(t)); }
-    else { fMon.placeholder = '0'; const pr = precioDe(fCon.value); if (pr) fMon.value = miles(pr); }
-  };
+  const fPac = $('#f-pac', sh), fAp = $('#f-aplica', sh), fMon = $('#f-monto', sh);
+  const actAplica = () => { const t = D.tratamientos.find(x => x.id === fAp.value); if (t) fMon.placeholder = 'Saldo: ' + gs(saldoT(t)); };
   const actPac = () => {
     const p = resolverPac(fPac.value);
     const pend = p ? D.tratamientos.filter(t => t.pacienteId === p.id && saldoT(t) > 0) : [];
-    fAp.innerHTML = pend.map(t => `<option value="${t.id}">${esc(t.concepto)} — debe ${gs(saldoT(t))}</option>`).join('')
-      + '<option value="">Cobro suelto (se paga completo)</option>';
-    actAplica();
+    const hay = pend.length > 0;
+    fAp.innerHTML = pend.map(t => `<option value="${t.id}">${esc(t.concepto)} — debe ${gs(saldoT(t))}</option>`).join('');
+    $('#f-con-saldo', sh).hidden = !hay && !!fPac.value.trim();
+    $('#f-sin-saldo', sh).hidden = hay || !fPac.value.trim();
+    fMon.required = hay;
+    const ir = $('#f-ir-trat', sh); ir.dataset.pid = p?.id || ''; ir.dataset.nombre = fPac.value.trim();
+    if (hay) actAplica();
   };
   fPac.addEventListener('input', actPac); fPac.addEventListener('change', actPac);
   fAp.addEventListener('change', actAplica);
-  fCon.addEventListener('change', () => { const pr = precioDe(fCon.value); if (pr) fMon.value = miles(pr); });
   actPac();
 }
 
-function formTrat(pid, t) {
+function formTrat(pid, t, nombre) {
   const nuevo = !t;
-  const sh = hoja(nuevo ? 'Tratamiento en cuotas' : 'Editar tratamiento', `<form>
-    ${nuevo ? campoPac(pid ? pac(pid) : null) : `<p class="dato"><span>Paciente</span><b>${esc(nomP(t.pacienteId))}</b></p><br>`}
+  const sh = hoja(nuevo ? 'Nuevo tratamiento' : 'Editar tratamiento', `<form>
+    ${nuevo ? campoPac(pid ? pac(pid) : nombre ? { nombre } : null) : `<p class="dato"><span>Paciente</span><b>${esc(nomP(t.pacienteId))}</b></p><br>`}
     ${campoConcepto(t?.concepto)}
     ${campoMonto('total', 'Costo total (Gs)', t?.total)}
-    ${nuevo ? `${campoMonto('entrega', 'Entrega inicial (opcional)', '', false)}${campoMetodo()}` :
+    ${nuevo ? `${campoMonto('entrega', 'Paga hoy (Gs)', '', false)}
+      <p class="muted" style="margin:-6px 0 10px">Si paga todo hoy, dejá el mismo monto del total. Si es en cuotas, poné solo la entrega (o 0).</p>${campoMetodo()}` :
       `<p class="dato"><span>Pagado</span><b class="pos">${gs(pagadoT(t))}</b></p><p class="dato"><span>Saldo</span><b class="neg">${gs(saldoT(t))}</b></p><br>`}
     <label>Fecha<input name="fecha" type="date" value="${t?.fecha || hoy()}" required></label>
     <label>Notas<textarea name="notas" placeholder="Ej: 10 cuotas mensuales">${esc(t?.notas)}</textarea></label>
@@ -412,7 +417,7 @@ function formTrat(pid, t) {
       if (nuevo) {
         const p = asegurarPac(d.pac); if (!p) return false;
         const entrega = num(d.entrega);
-        if (entrega > total) { alert('La entrega no puede superar el total.'); return false; }
+        if (entrega > total) { alert('Lo que paga hoy no puede superar el total.'); return false; }
         const nt = { id: uid(), ts: Date.now(), pacienteId: p.id, concepto: d.concepto.trim(), total, fecha: d.fecha, notas: d.notas.trim() };
         D.tratamientos.push(nt);
         if (entrega > 0) D.pagos.push({ id: uid(), ts: Date.now(), fecha: d.fecha, pacienteId: p.id, tratamientoId: nt.id, concepto: nt.concepto, monto: entrega, metodo: d.metodo || 'Efectivo' });
@@ -421,9 +426,16 @@ function formTrat(pid, t) {
         Object.assign(t, { concepto: d.concepto.trim(), total, fecha: d.fecha, notas: d.notas.trim() });
         D.pagos.filter(p => p.tratamientoId === t.id).forEach(p => p.concepto = t.concepto);
       }
-      await guardar(); toast('Tratamiento guardado ✓');
+      await guardar(); toast(nuevo && num(d.entrega) >= total ? 'Tratamiento cobrado ✓' : 'Tratamiento guardado ✓');
     });
-  if (nuevo) { const fc = $('#f-concepto', sh); fc.addEventListener('change', () => { const pr = precioDe(fc.value); if (pr) $('#f-total', sh).value = miles(pr); }); }
+  if (nuevo) {
+    // "Paga hoy" sigue al total mientras no se lo cambie a mano
+    const fc = $('#f-concepto', sh), ft = $('#f-total', sh), fe = $('#f-entrega', sh); let tocado = false;
+    const copiar = () => { if (tocado) return; const d = ft.value.replace(/\D/g, ''); fe.value = d ? miles(+d) : ''; };
+    fc.addEventListener('change', () => { const pr = precioDe(fc.value); if (pr) { ft.value = miles(pr); copiar(); } });
+    ft.addEventListener('input', copiar);
+    fe.addEventListener('input', () => { tocado = true; });
+  }
 }
 
 function formGasto(g) {
@@ -454,7 +466,7 @@ function formCita(c, preset = {}) {
       `<label><input type="radio" name="estado" value="${e}" ${e === c.estado ? 'checked' : ''}><span>${e[0].toUpperCase() + e.slice(1)}</span></label>`).join('')}</div></div>` : ''}
     <button class="btn primary full">Guardar cita</button>
     ${c ? `${waBtn(p0?.tel, msgCita(c), '💬 Enviar recordatorio', 'btn wa full')}
-      <button type="button" class="btn full" data-act="nuevo-cobro" data-pid="${c.pacienteId}">💵 Cobrar a este paciente</button>
+      <button type="button" class="btn full" data-act="nuevo-trat" data-pid="${c.pacienteId}">🦷 Registrar tratamiento</button>
       <button type="button" class="btn danger full" data-act="borrar-cita" data-id="${c.id}">Borrar cita</button>` : ''}
     </form>`, async d => {
       const p = asegurarPac(d.pac); if (!p) return false;
@@ -511,14 +523,14 @@ function ficha(id) {
     <div class="acciones" style="margin-top:12px">
       ${waBtn(p.tel, deuda ? msgDeuda(p) : `Hola ${primerNombre(p.nombre)}, `, '💬 WhatsApp', 'btn wa')}
       <button class="btn" data-act="nueva-cita" data-pid="${id}">📅 Cita</button>
-      <button class="btn primary" data-act="nuevo-cobro" data-pid="${id}">💵 Cobrar</button>
-      <button class="btn" data-act="nuevo-trat" data-pid="${id}">🦷 Tratamiento</button>
+      <button class="btn" data-act="nuevo-cobro" data-pid="${id}">💵 Cuota</button>
+      <button class="btn primary" data-act="nuevo-trat" data-pid="${id}">🦷 Tratamiento</button>
       <button class="btn" data-act="editar-pac" data-id="${id}" style="grid-column:span 2">✏️ Editar datos</button>
     </div>
     <h2>Tratamientos</h2>
     <div class="lista">${trats.length ? trats.map(t => { const s = saldoT(t); return `<button class="item" data-act="editar-trat" data-id="${t.id}">
       <div class="cuerpo"><div class="t1">${esc(t.concepto)}</div><div class="t2">${fF(t.fecha)} · total ${gs(t.total)} · pagado ${gs(pagadoT(t))}</div></div>
-      ${s ? `<span class="chip debe">debe ${gs(s)}</span>` : '<span class="chip">pagado</span>'}</button>`; }).join('') : '<div class="vacio">Sin tratamientos en cuotas</div>'}</div>
+      ${s ? `<span class="chip debe">debe ${gs(s)}</span>` : '<span class="chip">pagado</span>'}</button>`; }).join('') : '<div class="vacio">Sin tratamientos</div>'}</div>
     <h2>Pagos</h2>
     <div class="lista">${pagos.length ? pagos.map(x => `<button class="item" data-act="ver-pago" data-id="${x.id}"><div class="cuerpo">
       <div class="t1">${esc(x.concepto)}</div><div class="t2">${fF(x.fecha)} · ${esc(x.metodo)}</div></div><div class="monto pos">${gs(x.monto)}</div></button>`).join('') : '<div class="vacio">Sin pagos</div>'}</div>
@@ -602,6 +614,7 @@ const A = {
   'sin-tel': () => alert('Este paciente no tiene teléfono cargado.'),
   'nuevo-cobro': d => formCobro(d.pid),
   'nuevo-trat': d => formTrat(d.pid),
+  'trat-desde-cobro': d => formTrat(d.pid, null, d.pid ? '' : d.nombre),
   'editar-trat': d => formTrat(null, D.tratamientos.find(t => t.id === d.id)),
   'nuevo-gasto': () => formGasto(),
   'editar-gasto': d => formGasto(D.gastos.find(g => g.id === d.id)),
