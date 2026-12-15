@@ -167,9 +167,8 @@ const VISTAS = {
       <h2>Citas de hoy · ${citas.length}</h2>
       ${citas.length ? `<div class="lista">${citas.map(itemCita).join('')}</div>` : `<div class="lista"><div class="vacio">No hay citas para hoy</div></div>`}
       <h2>Acciones rápidas</h2>
-      <div class="acciones" style="grid-template-columns:1fr 1fr">
-        <button class="btn primary" data-act="nuevo-trat">🦷 Tratamiento</button>
-        <button class="btn" data-act="nuevo-cobro">💵 Cobrar cuota</button>
+      <div class="acciones">
+        <button class="btn primary" data-act="nuevo-cobro">💵 Cuota</button>
         <button class="btn" data-act="nueva-cita">📅 Cita</button>
         <button class="btn" data-act="nuevo-gasto">🧾 Gasto</button>
       </div>`;
@@ -292,7 +291,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v6</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v7</p>`;
   }
 };
 
@@ -424,8 +423,7 @@ function formTrat(pid, t, nombre) {
     ${nuevo ? campoPac(pid ? pac(pid) : nombre ? { nombre } : null) : `<p class="dato"><span>Paciente</span><b>${esc(nomP(t.pacienteId))}</b></p><br>`}
     ${campoConcepto(t?.concepto)}
     ${campoMonto('total', 'Costo total (Gs)', t?.total)}
-    ${nuevo ? `${campoMonto('entrega', 'Paga hoy (Gs)', '', false)}
-      <p class="muted" style="margin:-6px 0 10px">Si paga todo hoy, dejá el mismo monto del total. Si es en cuotas, poné solo la entrega (o 0).</p>${campoMetodo()}` :
+    ${nuevo ? `${campoMonto('entrega', 'Entrega inicial (opcional)', '', false)}${campoMetodo()}` :
       `<p class="dato"><span>Pagado</span><b class="pos">${gs(pagadoT(t))}</b></p><p class="dato"><span>Saldo</span><b class="neg">${gs(saldoT(t))}</b></p><br>`}
     <label>Fecha<input name="fecha" type="date" value="${t?.fecha || hoy()}" required></label>
     <label>Notas<textarea name="notas" placeholder="Ej: pieza 45, 10 cuotas mensuales">${esc(t?.notas)}</textarea></label>
@@ -437,7 +435,7 @@ function formTrat(pid, t, nombre) {
       if (nuevo) {
         const p = asegurarPac(d.pac); if (!p) return false;
         const entrega = num(d.entrega);
-        if (entrega > total) { alert('Lo que paga hoy no puede superar el total.'); return false; }
+        if (entrega > total) { alert('La entrega no puede superar el total.'); return false; }
         const nt = { id: uid(), ts: Date.now(), pacienteId: p.id, concepto: d.concepto.trim(), total, fecha: d.fecha, notas: d.notas.trim() };
         D.tratamientos.push(nt);
         if (entrega > 0) D.pagos.push({ id: uid(), ts: Date.now(), fecha: d.fecha, pacienteId: p.id, tratamientoId: nt.id, concepto: nt.concepto, monto: entrega, metodo: d.metodo || 'Efectivo' });
@@ -449,12 +447,8 @@ function formTrat(pid, t, nombre) {
       await guardar(); toast(nuevo && num(d.entrega) >= total ? 'Tratamiento cobrado ✓' : 'Tratamiento guardado ✓');
     });
   if (nuevo) {
-    // "Paga hoy" sigue al total mientras no se lo cambie a mano
-    const ft = $('#f-total', sh), fe = $('#f-entrega', sh); let tocado = false;
-    const copiar = () => { if (tocado) return; const d = ft.value.replace(/\D/g, ''); fe.value = d ? miles(+d) : ''; };
-    conectarConcepto(sh, pr => { if (pr) { ft.value = miles(pr); copiar(); } });
-    ft.addEventListener('input', copiar);
-    fe.addEventListener('input', () => { tocado = true; });
+    const ft = $('#f-total', sh);
+    conectarConcepto(sh, pr => { if (pr) ft.value = miles(pr); });
   } else conectarConcepto(sh);
 }
 
