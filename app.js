@@ -291,7 +291,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v3</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v4</p>`;
   }
 };
 
@@ -413,7 +413,7 @@ function formTrat(pid, t) {
         const p = asegurarPac(d.pac); if (!p) return false;
         const entrega = num(d.entrega);
         if (entrega > total) { alert('La entrega no puede superar el total.'); return false; }
-        const nt = { id: uid(), pacienteId: p.id, concepto: d.concepto.trim(), total, fecha: d.fecha, notas: d.notas.trim() };
+        const nt = { id: uid(), ts: Date.now(), pacienteId: p.id, concepto: d.concepto.trim(), total, fecha: d.fecha, notas: d.notas.trim() };
         D.tratamientos.push(nt);
         if (entrega > 0) D.pagos.push({ id: uid(), ts: Date.now(), fecha: d.fecha, pacienteId: p.id, tratamientoId: nt.id, concepto: nt.concepto, monto: entrega, metodo: d.metodo || 'Efectivo' });
       } else {
@@ -497,8 +497,9 @@ function formPac(p) {
 
 function ficha(id) {
   const p = pac(id); if (!p) return;
-  const trats = D.tratamientos.filter(t => t.pacienteId === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const pagos = D.pagos.filter(x => x.pacienteId === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const recientes = (a, b) => b.fecha.localeCompare(a.fecha) || (b.ts || 0) - (a.ts || 0);
+  const trats = D.tratamientos.filter(t => t.pacienteId === id).sort(recientes);
+  const pagos = D.pagos.filter(x => x.pacienteId === id).sort(recientes);
   const citas = D.citas.filter(c => c.pacienteId === id).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.hora.localeCompare(a.hora));
   const deuda = deudaP(id);
   hoja(esc(p.nombre), `
