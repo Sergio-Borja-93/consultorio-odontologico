@@ -133,12 +133,20 @@ function waBtn(tel, msg, txt = 'WhatsApp', cls = 'mini wa') {
 }
 
 // ---------- estado de pantalla ----------
-const S = { tab: 'inicio', dia: hoy(), mesCaja: mesDe(hoy()), mesRep: mesDe(hoy()), caja: 'ing', buscar: '' };
+const S = { tab: 'inicio', dia: hoy(), fechaCaja: hoy(), periodo: 'mes', mesRep: mesDe(hoy()), caja: 'ing', buscar: '' };
 
 function render() {
   $('#titulo').textContent = D.config.consultorio || 'Consultorio';
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
   $('#main').innerHTML = VISTAS[S.tab]();
+}
+
+// rango de fechas [desde, hasta] del filtro de Caja
+function rangoCaja() {
+  const f = S.fechaCaja;
+  if (S.periodo === 'dia') return [f, f];
+  if (S.periodo === 'semana') { const ini = inicioSemana(f); return [ini, addDays(ini, 6)]; }
+  const m = mesDe(f); return [m + '-01', addDays(addMes(m, 1) + '-01', -1)];
 }
 
 // ---------- vistas ----------
@@ -157,8 +165,8 @@ const VISTAS = {
       <div class="kpis">
         <div class="kpi grande"><small>Cobrado en ${MESES[+m.slice(5) - 1]}</small><b>${gs(ingMes)}</b>
           ${varPct !== null ? `<span class="var ${varPct >= 0 ? 'pos' : 'neg'}">${varPct >= 0 ? '▲' : '▼'} ${Math.abs(varPct)}% vs mes anterior</span>` : ''}</div>
-        <div class="kpi"><small>Hoy</small><b>${gs(sum(D.pagos.filter(p => p.fecha === h)))}</b></div>
-        <div class="kpi"><small>Esta semana</small><b>${gs(sum(D.pagos.filter(p => p.fecha >= ws && p.fecha <= we)))}</b></div>
+        <div class="kpi" data-act="caja-ver" data-p="dia"><small>Hoy ›</small><b>${gs(sum(D.pagos.filter(p => p.fecha === h)))}</b></div>
+        <div class="kpi" data-act="caja-ver" data-p="semana"><small>Esta semana ›</small><b>${gs(sum(D.pagos.filter(p => p.fecha >= ws && p.fecha <= we)))}</b></div>
         <div class="kpi"><small>Gastos del mes</small><b class="neg">${gs(gMes)}</b></div>
         <div class="kpi"><small>Ganancia del mes</small><b class="${ingMes - gMes >= 0 ? 'pos' : 'neg'}">${gs(ingMes - gMes)}</b></div>
         <button class="kpi" data-act="go" data-t="reportes" style="grid-column:1/-1;border:0;text-align:left">
@@ -196,27 +204,37 @@ const VISTAS = {
   },
 
   cobros() {
-    const m = S.mesCaja, ing = S.caja === 'ing';
-    const lista = (ing ? pagosMes(m) : gastosMes(m)).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.ts || 0) - (a.ts || 0));
+    const ing = S.caja === 'ing', f = S.fechaCaja, P = S.periodo;
+    const [desde, hasta] = rangoCaja();
+    const etiqueta = P === 'dia' ? (f === hoy() ? 'Hoy · ' : '') + diaLargo(f)
+      : P === 'semana' ? `Semana ${fF(desde).slice(0, 5)} al ${fF(hasta)}` : nomMes(mesDe(f));
+    const lista = (ing ? D.pagos : D.gastos).filter(x => x.fecha >= desde && x.fecha <= hasta)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.ts || 0) - (a.ts || 0));
+    const porDia = lista.reduce((o, x) => (o[x.fecha] = (o[x.fecha] || 0) + x.monto, o), {});
     let html = '', fecha = '';
     for (const x of lista) {
-      if (x.fecha !== fecha) { fecha = x.fecha; html += `<div class="grupo">${diaLargo(fecha)}</div>`; }
+      if (x.fecha !== fecha) { fecha = x.fecha; html += `<div class="grupo"><span>${diaLargo(fecha)}</span><span>${gs(porDia[fecha])}</span></div>`; }
       html += ing
         ? `<button class="item" data-act="ver-pago" data-id="${x.id}"><div class="cuerpo"><div class="t1">${esc(nomP(x.pacienteId))}</div>
             <div class="t2">${esc(x.concepto)}${x.tratamientoId ? ' · cuota' : ''} · ${esc(x.metodo)}</div></div><div class="monto pos">${gs(x.monto)}</div></button>`
         : `<button class="item" data-act="editar-gasto" data-id="${x.id}"><div class="cuerpo"><div class="t1">${esc(x.concepto)}</div>
             <div class="t2">${esc(x.categoria)}</div></div><div class="monto neg">${gs(x.monto)}</div></button>`;
     }
+    const nomP2 = { dia: 'este día', semana: 'esta semana', mes: 'este mes' }[P];
     return `
       <div class="seg"><button data-act="caja" data-t="ing" class="${ing ? 'on' : ''}">Ingresos</button>
         <button data-act="caja" data-t="gas" class="${ing ? '' : 'on'}">Gastos</button></div>
-      <div class="barra"><button class="mini" data-act="mes-caja" data-n="-1">‹</button>
-        <div class="centro">${nomMes(m)}</div><button class="mini" data-act="mes-caja" data-n="1">›</button></div>
+      <div class="seg chico">${[['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']].map(([k, t]) =>
+        `<button data-act="periodo" data-p="${k}" class="${P === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="barra"><button class="mini" data-act="mover-caja" data-n="-1">‹</button>
+        <label class="centro fecha-btn">${etiqueta} <span class="cal">📅</span><input type="date" id="caja-fecha" value="${f}"></label>
+        ${f === hoy() ? '' : '<button class="mini" data-act="caja-hoy">Hoy</button>'}
+        <button class="mini" data-act="mover-caja" data-n="1">›</button></div>
       <div class="kpis" style="margin-bottom:12px"><div class="kpi grande" style="${ing ? '' : 'background:#e74c3c'}">
         <small>Total ${ing ? 'cobrado' : 'gastado'} · ${lista.length} movimiento${lista.length === 1 ? '' : 's'}</small><b>${gs(sum(lista))}</b></div></div>
       ${ing ? `<button class="btn primary full" data-act="nuevo-cobro" style="margin:0 0 4px">+ Cobrar cuota</button>`
             : `<button class="btn primary full" data-act="nuevo-gasto" style="margin:0 0 4px">+ Gasto</button>`}
-      <div class="lista" style="margin-top:10px">${html || `<div class="vacio">Sin ${ing ? 'cobros' : 'gastos'} este mes</div>`}</div>`;
+      <div class="lista" style="margin-top:10px">${html || `<div class="vacio">Sin ${ing ? 'cobros' : 'gastos'} ${nomP2}</div>`}</div>`;
   },
 
   pacientes() {
@@ -291,7 +309,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v7</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v8</p>`;
   }
 };
 
@@ -370,10 +388,16 @@ const precioDe = n => D.catalogo.find(c => c.nombre.toLowerCase() === (n || '').
 // formatea montos con puntos mientras se escribe
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.id === 'caja-fecha') return;
   if (el.id === 'buscar') { S.buscar = el.value; $('#lista-pac').innerHTML = listaPac(); return; }
   if (el.matches?.('input[inputmode=numeric][type=text]')) {
     const d = el.value.replace(/\D/g, ''); el.value = d ? miles(+d) : '';
   }
+});
+
+// saltar a una fecha específica en Caja (al confirmar el calendario)
+document.addEventListener('change', e => {
+  if (e.target.id === 'caja-fecha' && e.target.value) { S.fechaCaja = e.target.value; render(); }
 });
 
 // ---------- formularios ----------
@@ -642,7 +666,14 @@ const A = {
   'dia': d => { S.dia = d.f; render(); },
   'semana': d => { S.dia = addDays(S.dia, +d.n); render(); },
   'caja': d => { S.caja = d.t; render(); },
-  'mes-caja': d => { S.mesCaja = addMes(S.mesCaja, +d.n); render(); },
+  'periodo': d => { S.periodo = d.p; render(); },
+  'caja-hoy': () => { S.fechaCaja = hoy(); render(); },
+  'caja-ver': d => { S.tab = 'cobros'; S.caja = 'ing'; S.periodo = d.p; S.fechaCaja = hoy(); render(); window.scrollTo(0, 0); },
+  'mover-caja': d => {
+    const n = +d.n, f = S.fechaCaja;
+    S.fechaCaja = S.periodo === 'dia' ? addDays(f, n) : S.periodo === 'semana' ? addDays(f, 7 * n) : addMes(mesDe(f), n) + '-01';
+    render();
+  },
   'mes-rep': d => { S.mesRep = addMes(S.mesRep, +d.n); render(); },
   'csv': d => csv(d.t),
   'respaldar': () => respaldar(),

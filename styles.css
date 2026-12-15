@@ -151,3 +151,12 @@ form input::-webkit-date-and-time-value{text-align:left}
 
 .buscar{width:100%;padding:11px 14px;border:1.5px solid var(--bd);border-radius:12px;font-size:16px;margin-bottom:12px;background:#fff}
 .buscar:focus{outline:0;border-color:var(--p)}
+
+/* Filtro de Caja */
+.seg.chico{padding:2px;margin-top:-4px}
+.seg.chico button{padding:6px;font-size:13px}
+.grupo{display:flex;justify-content:space-between}
+.fecha-btn{position:relative;cursor:pointer;font-size:15px}
+.fecha-btn .cal{font-size:13px;opacity:.7}
+.fecha-btn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;-webkit-appearance:none;appearance:none}
+.kpi[data-act]{cursor:pointer}
