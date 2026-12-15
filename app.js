@@ -292,7 +292,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v5</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v6</p>`;
   }
 };
 
@@ -341,8 +341,27 @@ const ABRE_HOJA = new Set(['nuevo-cobro', 'nuevo-trat', 'editar-trat', 'nuevo-ga
 const campoPac = (p, opc = '') => `<label>Paciente<input name="pac" id="f-pac" list="dl-pac" value="${p ? esc(pacLabel(p)) : ''}"
   placeholder="Buscar o escribir uno nuevo" required autocomplete="off" ${opc}></label>
   <datalist id="dl-pac">${activos().map(x => `<option value="${esc(pacLabel(x))}"></option>`).join('')}</datalist>`;
-const campoConcepto = (v = '') => `<label>Tratamiento / concepto<input name="concepto" id="f-concepto" list="dl-cat" value="${esc(v)}" required autocomplete="off" placeholder="Ej: Consulta, Limpieza, Endodoncia del 45"></label>
-  <datalist id="dl-cat">${D.catalogo.map(c => `<option value="${esc(c.nombre)}"></option>`).join('')}</datalist>`;
+const campoConcepto = (v = '') => {
+  const lista = D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const otro = !!v && !lista.some(c => c.nombre === v);
+  return `<label>Tratamiento<select id="f-concepto-sel" required>
+      <option value="" disabled ${v ? '' : 'selected'}>Elegí un tratamiento…</option>
+      ${lista.map(c => `<option value="${esc(c.nombre)}" ${c.nombre === v ? 'selected' : ''}>${esc(c.nombre)} — ${gs(c.precio)}</option>`).join('')}
+      <option value="__otro" ${otro ? 'selected' : ''}>Otro…</option></select></label>
+    <label id="f-otro-wrap" ${otro ? '' : 'hidden'}>¿Qué tratamiento?<input id="f-otro" value="${otro ? esc(v) : ''}" autocomplete="off"></label>
+    <input type="hidden" name="concepto" id="f-concepto" value="${esc(v)}">`;
+};
+// conecta el desplegable con el campo oculto "concepto"; onElegir(precio) al elegir uno de la lista
+function conectarConcepto(sh, onElegir) {
+  const sel = $('#f-concepto-sel', sh), wrap = $('#f-otro-wrap', sh), otro = $('#f-otro', sh), hid = $('#f-concepto', sh);
+  sel.addEventListener('change', () => {
+    const esOtro = sel.value === '__otro';
+    wrap.hidden = !esOtro; otro.required = esOtro;
+    hid.value = esOtro ? otro.value.trim() : sel.value;
+    if (esOtro) otro.focus(); else onElegir?.(precioDe(sel.value));
+  });
+  otro.addEventListener('input', () => { hid.value = otro.value.trim(); });
+}
 const campoMetodo = (v = 'Efectivo') => `<div class="campo">Forma de pago<div class="seg" style="margin:4px 0 0">${METODOS.map(m =>
   `<label><input type="radio" name="metodo" value="${m}" ${m === v ? 'checked' : ''}><span>${m}</span></label>`).join('')}</div></div>`;
 const campoMonto = (name, label, v = '', req = true) => `<label>${label}<input name="${name}" id="f-${name}" type="text" inputmode="numeric"
@@ -409,10 +428,11 @@ function formTrat(pid, t, nombre) {
       <p class="muted" style="margin:-6px 0 10px">Si paga todo hoy, dejá el mismo monto del total. Si es en cuotas, poné solo la entrega (o 0).</p>${campoMetodo()}` :
       `<p class="dato"><span>Pagado</span><b class="pos">${gs(pagadoT(t))}</b></p><p class="dato"><span>Saldo</span><b class="neg">${gs(saldoT(t))}</b></p><br>`}
     <label>Fecha<input name="fecha" type="date" value="${t?.fecha || hoy()}" required></label>
-    <label>Notas<textarea name="notas" placeholder="Ej: 10 cuotas mensuales">${esc(t?.notas)}</textarea></label>
+    <label>Notas<textarea name="notas" placeholder="Ej: pieza 45, 10 cuotas mensuales">${esc(t?.notas)}</textarea></label>
     <button class="btn primary full">Guardar</button>
     ${nuevo ? '' : `<button type="button" class="btn danger full" data-act="borrar-trat" data-id="${t.id}">Borrar tratamiento</button>`}
     </form>`, async d => {
+      if (!d.concepto.trim()) { alert('Elegí el tratamiento.'); return false; }
       const total = num(d.total); if (total <= 0) { alert('Ingresá el costo total.'); return false; }
       if (nuevo) {
         const p = asegurarPac(d.pac); if (!p) return false;
@@ -430,12 +450,12 @@ function formTrat(pid, t, nombre) {
     });
   if (nuevo) {
     // "Paga hoy" sigue al total mientras no se lo cambie a mano
-    const fc = $('#f-concepto', sh), ft = $('#f-total', sh), fe = $('#f-entrega', sh); let tocado = false;
+    const ft = $('#f-total', sh), fe = $('#f-entrega', sh); let tocado = false;
     const copiar = () => { if (tocado) return; const d = ft.value.replace(/\D/g, ''); fe.value = d ? miles(+d) : ''; };
-    fc.addEventListener('change', () => { const pr = precioDe(fc.value); if (pr) { ft.value = miles(pr); copiar(); } });
+    conectarConcepto(sh, pr => { if (pr) { ft.value = miles(pr); copiar(); } });
     ft.addEventListener('input', copiar);
     fe.addEventListener('input', () => { tocado = true; });
-  }
+  } else conectarConcepto(sh);
 }
 
 function formGasto(g) {
