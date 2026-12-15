@@ -214,9 +214,7 @@ const VISTAS = {
         <div class="centro">${nomMes(m)}</div><button class="mini" data-act="mes-caja" data-n="1">›</button></div>
       <div class="kpis" style="margin-bottom:12px"><div class="kpi grande" style="${ing ? '' : 'background:#e74c3c'}">
         <small>Total ${ing ? 'cobrado' : 'gastado'} · ${lista.length} movimiento${lista.length === 1 ? '' : 's'}</small><b>${gs(sum(lista))}</b></div></div>
-      ${ing ? `<div class="acciones" style="grid-template-columns:1fr 1fr">
-          <button class="btn primary" data-act="nuevo-cobro">+ Cobro</button>
-          <button class="btn" data-act="nuevo-trat">+ Tratamiento en cuotas</button></div>`
+      ${ing ? `<button class="btn primary full" data-act="nuevo-cobro" style="margin:0 0 4px">+ Cobro</button>`
             : `<button class="btn primary full" data-act="nuevo-gasto" style="margin:0 0 4px">+ Gasto</button>`}
       <div class="lista" style="margin-top:10px">${html || `<div class="vacio">Sin ${ing ? 'cobros' : 'gastos'} este mes</div>`}</div>`;
   },
@@ -293,7 +291,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v2</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v3</p>`;
   }
 };
 
