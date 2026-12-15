@@ -293,7 +293,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v1</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v2</p>`;
   }
 };
 
@@ -317,17 +317,27 @@ function listaPac() {
 // ---------- hoja inferior ----------
 function hoja(titulo, cuerpo, onSubmit) {
   const sh = $('#sheet');
-  sh.innerHTML = `<div class="sh-card"><div class="sh-head"><h3>${titulo}</h3><button data-act="cerrar" aria-label="Cerrar">✕</button></div>${cuerpo}</div>`;
+  sh.innerHTML = `<div class="sh-card"><div class="sh-head">
+    ${pila.length ? '<button class="atras" data-act="atras" aria-label="Atrás">‹ Atrás</button>' : ''}
+    <h3>${titulo}</h3><button data-act="cerrar" aria-label="Cerrar">✕</button></div>${cuerpo}</div>`;
   sh.classList.add('open');
+  sh.firstElementChild.scrollTop = 0;
   const f = sh.querySelector('form');
   if (f && onSubmit) f.onsubmit = async e => {
     e.preventDefault();
     const r = await onSubmit(Object.fromEntries(new FormData(f)), f);
-    if (r !== false) { cerrarHoja(); render(); }
+    if (r !== false) volver();
   };
   return sh;
 }
-function cerrarHoja() { $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; }
+// historial de ventanas: cada ventana abierta encima de otra guarda la anterior
+let pila = [], hojaActual = null;
+function cerrarHoja() { pila = []; hojaActual = null; $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; }
+function atras() { hojaActual = pila.pop(); hojaActual(); }
+// después de guardar/borrar: vuelve a la ventana anterior (actualizada) o cierra
+function volver() { render(); if (pila.length) atras(); else cerrarHoja(); }
+const ABRE_HOJA = new Set(['nuevo-cobro', 'nuevo-trat', 'editar-trat', 'nuevo-gasto', 'editar-gasto', 'nueva-cita',
+  'editar-cita', 'nuevo-pac', 'editar-pac', 'ficha', 'ver-pago', 'editar-cat']);
 
 const campoPac = (p, opc = '') => `<label>Paciente<input name="pac" id="f-pac" list="dl-pac" value="${p ? esc(pacLabel(p)) : ''}"
   placeholder="Buscar o escribir uno nuevo" required autocomplete="off" ${opc}></label>
@@ -465,7 +475,7 @@ function formCita(c, preset = {}) {
       hoja('Cita agendada', `<div class="ok-panel"><div class="big">✅</div>
         <p><b>${esc(p.nombre)}</b><br>${diaLargo(cita.fecha)} · ${cita.hora}</p></div>
         ${waBtn(p.tel, msgCita(cita), '💬 Avisar por WhatsApp', 'btn wa full')}
-        <button class="btn full" data-act="cerrar">Listo</button>`);
+        <button class="btn full" data-act="volver">Listo</button>`);
       return false;
     });
   if (!c) return sh;
@@ -588,6 +598,8 @@ function csv(tipo) {
 const A = {
   'go': d => { S.tab = d.t; cerrarHoja(); render(); window.scrollTo(0, 0); },
   'cerrar': () => cerrarHoja(),
+  'atras': () => atras(),
+  'volver': () => volver(),
   'sin-tel': () => alert('Este paciente no tiene teléfono cargado.'),
   'nuevo-cobro': d => formCobro(d.pid),
   'nuevo-trat': d => formTrat(d.pid),
@@ -611,33 +623,41 @@ const A = {
   'restaurar': () => $('#file-restore').click(),
   'borrar-pago': async d => {
     if (!confirm('¿Borrar este cobro? No se puede deshacer.')) return;
-    D.pagos = D.pagos.filter(p => p.id !== d.id); await guardar(); cerrarHoja(); render(); toast('Cobro borrado');
+    D.pagos = D.pagos.filter(p => p.id !== d.id); await guardar(); volver(); toast('Cobro borrado');
   },
   'borrar-gasto': async d => {
     if (!confirm('¿Borrar este gasto?')) return;
-    D.gastos = D.gastos.filter(g => g.id !== d.id); await guardar(); cerrarHoja(); render(); toast('Gasto borrado');
+    D.gastos = D.gastos.filter(g => g.id !== d.id); await guardar(); volver(); toast('Gasto borrado');
   },
   'borrar-trat': async d => {
     if (D.pagos.some(p => p.tratamientoId === d.id)) { alert('Este tratamiento tiene pagos. Borrá primero sus pagos.'); return; }
     if (!confirm('¿Borrar este tratamiento?')) return;
-    D.tratamientos = D.tratamientos.filter(t => t.id !== d.id); await guardar(); cerrarHoja(); render(); toast('Tratamiento borrado');
+    D.tratamientos = D.tratamientos.filter(t => t.id !== d.id); await guardar(); volver(); toast('Tratamiento borrado');
   },
   'borrar-cita': async d => {
     if (!confirm('¿Borrar esta cita?')) return;
-    D.citas = D.citas.filter(c => c.id !== d.id); await guardar(); cerrarHoja(); render(); toast('Cita borrada');
+    D.citas = D.citas.filter(c => c.id !== d.id); await guardar(); volver(); toast('Cita borrada');
   },
   'desactivar-pac': async d => {
     if (!confirm('El paciente deja de aparecer en la lista (sus pagos y saldos se conservan). ¿Continuar?')) return;
-    pac(d.id).activo = false; await guardar(); cerrarHoja(); render(); toast('Paciente quitado');
+    pac(d.id).activo = false; await guardar(); volver(); toast('Paciente quitado');
   },
   'borrar-cat': async d => {
-    D.catalogo = D.catalogo.filter(c => c.id !== d.id); await guardar(); cerrarHoja(); render();
+    D.catalogo = D.catalogo.filter(c => c.id !== d.id); await guardar(); volver();
   }
 };
 document.addEventListener('click', e => {
   if (e.target.id === 'sheet') return cerrarHoja();
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const f = A[el.dataset.act]; if (f) { e.preventDefault(); f(el.dataset, el); }
+  const act = el.dataset.act, f = A[act]; if (!f) return;
+  e.preventDefault();
+  const ds = { ...el.dataset };
+  if (ABRE_HOJA.has(act)) {
+    const abierta = $('#sheet').classList.contains('open');
+    if (abierta && hojaActual) pila.push(hojaActual); else pila = [];
+    hojaActual = () => f(ds);
+  }
+  f(ds, el);
 });
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'f-ajustes') return;
