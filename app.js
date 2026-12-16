@@ -274,12 +274,9 @@ const VISTAS = {
       <div class="lista">${deudores.length ? deudores.map(({ p, d }) => `<div class="item"><button class="cuerpo" data-act="ficha" data-id="${p.id}" style="border:0;background:none;text-align:left">
         <div class="t1">${esc(p.nombre)}</div><div class="t2">${esc(p.tel || 'sin teléfono')}</div></button>
         <div class="monto neg">${gs(d)}</div>${waBtn(p.tel, msgDeuda(p), '💬')}</div>`).join('') : '<div class="vacio">Nadie te debe 🎉</div>'}</div>
-      <h2>Exportar a Excel</h2>
-      <div class="acciones">
-        <button class="btn" data-act="csv" data-t="pagos">Cobros</button>
-        <button class="btn" data-act="csv" data-t="gastos">Gastos</button>
-        <button class="btn" data-act="csv" data-t="saldos">Saldos</button>
-      </div><p class="muted">Se exporta el mes seleccionado (saldos: todos los pendientes).</p>`;
+      <h2>Exportar</h2>
+      <button class="btn primary full" data-act="pdf">📄 Reporte del mes en PDF</button>
+      <p class="muted">Ingresos, gastos y ganancia de ${nomMes(m)}, con el detalle de cada movimiento.</p>`;
   },
 
   ajustes() {
@@ -309,7 +306,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v9</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v10</p>`;
   }
 };
 
@@ -630,16 +627,128 @@ $('#file-restore').addEventListener('change', async e => {
   } catch (err) { alert('No se pudo restaurar: ' + err.message); }
 });
 
-function csv(tipo) {
-  const celda = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const m = S.mesRep; let filas, nombre;
-  if (tipo === 'pagos') { filas = [['Fecha', 'Paciente', 'Concepto', 'Tipo', 'Forma de pago', 'Monto'], ...pagosMes(m).sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(x => [fF(x.fecha), nomP(x.pacienteId), x.concepto, x.tratamientoId ? 'Cuota' : 'Suelto', x.metodo, x.monto])]; nombre = `cobros-${m}.csv`; }
-  else if (tipo === 'gastos') { filas = [['Fecha', 'Concepto', 'Categoría', 'Monto'], ...gastosMes(m).sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(x => [fF(x.fecha), x.concepto, x.categoria, x.monto])]; nombre = `gastos-${m}.csv`; }
-  else { filas = [['Paciente', 'Teléfono', 'Tratamiento', 'Fecha', 'Total', 'Pagado', 'Saldo'], ...D.tratamientos.filter(t => saldoT(t) > 0)
-      .map(t => [nomP(t.pacienteId), pac(t.pacienteId)?.tel, t.concepto, fF(t.fecha), t.total, pagadoT(t), saldoT(t)])]; nombre = `saldos-${hoy()}.csv`; }
-  descargar(nombre, '﻿' + filas.map(f => f.map(celda).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+// ---------- PDF (generador propio, sin librerías) ----------
+const HELV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
+  667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,
+  556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const WIN = { '–': 150, '—': 151, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '…': 133, '€': 128 };
+function nuevoPDF() {
+  const W = 595.28, H = 841.89, paginas = []; let ops;
+  const n = v => (+v).toFixed(2);
+  const rgb = h => [1, 3, 5].map(i => n(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ');
+  const enc = s => { let o = ''; for (const ch of String(s ?? '')) { const c = ch.codePointAt(0);
+    let b = c < 128 || (c >= 160 && c < 256) ? c : (WIN[ch] ?? 63); if (b < 32) b = 32;
+    o += (b === 40 || b === 41 || b === 92 ? '\\' : '') + String.fromCharCode(b); } return o; };
+  const ancho = (s, t, neg) => { let w = 0; for (const ch of String(s ?? '')) { const c = ch.codePointAt(0);
+    w += c >= 32 && c <= 126 ? HELV[c - 32] : /[íìîïÍÌÎÏ]/.test(ch) ? 278 : 556; } return w * t / 1000 * (neg ? 1.06 : 1); };
+  const doc = {
+    W, H, paginas,
+    nueva() { ops = []; paginas.push(ops); },
+    pagina(i) { ops = paginas[i]; },
+    ancho,
+    texto(x, y, s, t = 10, neg = false, col = '#2c3e50', al = 'l') {
+      if (al === 'r') x -= ancho(s, t, neg); else if (al === 'c') x -= ancho(s, t, neg) / 2;
+      ops.push(`BT /F${neg ? 2 : 1} ${t} Tf ${rgb(col)} rg ${n(x)} ${n(H - y)} Td (${enc(s)}) Tj ET`);
+    },
+    rect(x, y, w, h, col) { ops.push(`${rgb(col)} rg ${n(x)} ${n(H - y - h)} ${n(w)} ${n(h)} re f`); },
+    linea(x1, y1, x2, y2, col, g = 0.6) { ops.push(`${rgb(col)} RG ${g} w ${n(x1)} ${n(H - y1)} m ${n(x2)} ${n(H - y2)} l S`); },
+    cortar(s, max, t, neg) { s = String(s ?? ''); if (ancho(s, t, neg) <= max) return s;
+      while (s && ancho(s + '…', t, neg) > max) s = s.slice(0, -1); return s + '…'; },
+    bytes() {
+      const objs = ['<< /Type /Catalog /Pages 2 0 R >>',
+        `<< /Type /Pages /Kids [${paginas.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}] /Count ${paginas.length} >>`,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+      paginas.forEach((p, i) => { const c = p.join('\n');
+        objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`,
+          `<< /Length ${c.length} >>\nstream\n${c}\nendstream`); });
+      let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const offs = [];
+      objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+      const xref = out.length;
+      out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')
+        + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+      const b = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 255; return b;
+    }
+  };
+  doc.nueva(); return doc;
+}
+
+function reportePDF(m) {
+  const asc = (a, b) => a.fecha.localeCompare(b.fecha) || (a.ts || 0) - (b.ts || 0);
+  const P = pagosMes(m).sort(asc), G = gastosMes(m).sort(asc), ing = sum(P), gas = sum(G);
+  const doc = nuevoPDF(), M = 40, AN = doc.W - 2 * M, LIM = doc.H - 55;
+  const TUR = '#1abc9c', TURD = '#16a085', TURL = '#e8f8f5', ROJO = '#e74c3c', ROJL = '#fdecea', OSC = '#2c3e50', GRIS = '#7f8c8d', ZEB = '#f6f9f9', CAB = '#eef3f3';
+  const nombre = D.config.consultorio || 'Consultorio';
+  let y;
+  // encabezado
+  doc.rect(0, 0, doc.W, 84, TUR);
+  doc.texto(M, 38, doc.cortar(nombre, AN - 130, 19, true), 19, true, '#ffffff');
+  doc.texto(M, 60, 'Reporte de ingresos y gastos · ' + nomMes(m), 11, false, '#ffffff');
+  doc.texto(M + AN, 38, 'Generado', 8.5, false, '#ffffff', 'r');
+  doc.texto(M + AN, 51, fF(hoy()), 9.5, true, '#ffffff', 'r');
+  y = 106;
+  // resumen
+  const bw = (AN - 16) / 3;
+  [['Ingresos', ing, TURL, TURD, OSC], ['Gastos', gas, ROJL, ROJO, OSC], ['Ganancia', ing - gas, TUR, '#ffffff', '#ffffff']].forEach(([t, v, fondo, c1, c2], i) => {
+    const x = M + i * (bw + 8); doc.rect(x, y, bw, 56, fondo);
+    doc.texto(x + 12, y + 20, t, 9.5, false, c1); doc.texto(x + 12, y + 42, gs(v), 15, true, c2);
+  });
+  y += 56 + 26;
+  const espacio = h => { if (y + h > LIM) { doc.nueva(); y = 50; } };
+  const titulo = t => { espacio(70); doc.texto(M, y + 12, t, 12.5, true, TURD); y += 22; };
+  const tabla = (cols, filas, total) => {
+    const cab = () => { doc.rect(M, y, AN, 19, CAB); let x = M;
+      cols.forEach(c => { doc.texto(c.d ? x + c.w - 7 : x + 7, y + 13, c.t, 8.5, true, GRIS, c.d ? 'r' : 'l'); x += c.w; }); y += 19; };
+    cab();
+    if (!filas.length) { doc.texto(M + 7, y + 14, 'Sin movimientos este mes', 9, false, GRIS); y += 22; }
+    filas.forEach((f, i) => {
+      if (y + 18 > LIM) { doc.nueva(); y = 50; cab(); }
+      if (i % 2) doc.rect(M, y, AN, 18, ZEB);
+      let x = M; cols.forEach((c, j) => { doc.texto(c.d ? x + c.w - 7 : x + 7, y + 12.5, doc.cortar(f[j], c.w - 14, 9, false), 9, false, OSC, c.d ? 'r' : 'l'); x += c.w; });
+      y += 18;
+    });
+    if (total) { espacio(24); doc.linea(M, y, M + AN, y, TUR, 1); doc.texto(M + 7, y + 15, total[0], 10, true, OSC); doc.texto(M + AN - 7, y + 15, total[1], 10, true, OSC, 'r'); y += 24; }
+    y += 16;
+  };
+  const resumen = (arr, k) => Object.entries(arr.reduce((o, x) => { const r = o[x[k]] || (o[x[k]] = [0, 0]); r[0]++; r[1] += x.monto; return o; }, {}))
+    .sort((a, b) => b[1][1] - a[1][1]).map(([nom, [c, v]]) => [nom, String(c), gs(v)]);
+  const res3 = [{ t: '', w: AN - 170 }, { t: 'CANT.', w: 60, d: 1 }, { t: 'MONTO', w: 110, d: 1 }];
+
+  titulo('Ingresos por tratamiento');
+  tabla([{ ...res3[0], t: 'TRATAMIENTO' }, res3[1], res3[2]], resumen(P, 'concepto'));
+  titulo('Ingresos por forma de pago');
+  tabla([{ ...res3[0], t: 'FORMA DE PAGO' }, res3[1], res3[2]], resumen(P, 'metodo'));
+  titulo('Detalle de ingresos');
+  tabla([{ t: 'FECHA', w: 66 }, { t: 'PACIENTE', w: 140 }, { t: 'TRATAMIENTO', w: 140 }, { t: 'FORMA', w: 80 }, { t: 'MONTO', w: AN - 426, d: 1 }],
+    P.map(x => [fF(x.fecha), nomP(x.pacienteId), x.concepto, x.metodo, gs(x.monto)]), ['Total ingresos', gs(ing)]);
+  titulo('Gastos por categoría');
+  tabla([{ ...res3[0], t: 'CATEGORÍA' }, res3[1], res3[2]], resumen(G, 'categoria'));
+  titulo('Detalle de gastos');
+  tabla([{ t: 'FECHA', w: 66 }, { t: 'CONCEPTO', w: 240 }, { t: 'CATEGORÍA', w: 120 }, { t: 'MONTO', w: AN - 426, d: 1 }],
+    G.map(x => [fF(x.fecha), x.concepto, x.categoria, gs(x.monto)]), ['Total gastos', gs(gas)]);
+  // cierre
+  espacio(70);
+  doc.rect(M, y, AN, 58, TURL);
+  [['Ingresos', gs(ing)], ['Gastos', '- ' + gs(gas)]].forEach(([t, v], i) => { doc.texto(M + 14, y + 18 + i * 14, t, 9.5, false, GRIS); doc.texto(M + AN - 14, y + 18 + i * 14, v, 9.5, false, OSC, 'r'); });
+  doc.texto(M + 14, y + 50, 'Ganancia del mes', 11.5, true, TURD); doc.texto(M + AN - 14, y + 50, gs(ing - gas), 12.5, true, TURD, 'r');
+  // pie en cada página
+  const tot = doc.paginas.length;
+  doc.paginas.forEach((_, i) => { doc.pagina(i);
+    doc.linea(M, doc.H - 36, M + AN, doc.H - 36, '#dfe6e6', 0.5);
+    doc.texto(M, doc.H - 22, doc.cortar(nombre, 300, 8, false) + ' · ' + nomMes(m), 8, false, GRIS);
+    doc.texto(M + AN, doc.H - 22, `Página ${i + 1} de ${tot}`, 8, false, GRIS, 'r'); });
+  return doc.bytes();
+}
+
+async function exportarPDF() {
+  const m = S.mesRep, nombre = `reporte-${m}.pdf`;
+  const blob = new Blob([reportePDF(m)], { type: 'application/pdf' });
+  const file = new File([blob], nombre, { type: 'application/pdf' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Reporte ' + nomMes(m) }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 // ---------- acciones (clicks) ----------
@@ -674,7 +783,7 @@ const A = {
     render();
   },
   'mes-rep': d => { S.mesRep = addMes(S.mesRep, +d.n); render(); },
-  'csv': d => csv(d.t),
+  'pdf': () => exportarPDF(),
   'respaldar': () => respaldar(),
   'restaurar': () => $('#file-restore').click(),
   'borrar-pago': async d => {
