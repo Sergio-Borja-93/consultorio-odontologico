@@ -59,7 +59,10 @@ h2:first-child{margin-top:2px}
 .chip{font-size:11px;font-weight:650;padding:3px 8px;border-radius:20px;background:var(--pl);color:var(--pd);white-space:nowrap}
 .chip.debe{background:#fdecea;color:var(--danger)}
 .chip.atendida{background:#e6f6ec;color:var(--ok)}
-.chip.faltó,.chip.cancelada{background:#f1f3f4;color:#7f8c8d}
+.chip.faltó{background:#f4dede;color:#a5484a}
+.chip.cancelada{background:#f5ecc8;color:#8a6d1f}
+.seg label.e-faltó input:checked+span{background:#f4dede;color:#a5484a}
+.seg label.e-cancelada input:checked+span{background:#f5ecc8;color:#8a6d1f}
 
 /* Botones */
 .btn{border:0;border-radius:11px;padding:12px 14px;font-weight:650;background:var(--pl);color:var(--pd);cursor:pointer}

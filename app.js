@@ -306,7 +306,7 @@ const VISTAS = {
       <div class="lista">${D.catalogo.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => `<button class="item" data-act="editar-cat" data-id="${t.id}">
         <div class="cuerpo"><div class="t1">${esc(t.nombre)}</div></div><div class="monto">${gs(t.precio)}</div></button>`).join('')}</div>
       <button class="btn full" data-act="editar-cat">+ Agregar tratamiento</button>
-      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v10</p>`;
+      <p class="muted" style="text-align:center;margin:22px 0 6px">Consultorio PWA · v11</p>`;
   }
 };
 
@@ -498,7 +498,7 @@ function formCita(c, preset = {}) {
       <label>Motivo<input name="motivo" list="dl-cat" value="${esc(c?.motivo)}" placeholder="Consulta"></label></div>
     <datalist id="dl-cat">${D.catalogo.map(x => `<option value="${esc(x.nombre)}"></option>`).join('')}</datalist>
     ${c ? `<div class="campo">Estado<div class="seg" style="margin:4px 0 0">${['pendiente', 'atendida', 'faltó', 'cancelada'].map(e =>
-      `<label><input type="radio" name="estado" value="${e}" ${e === c.estado ? 'checked' : ''}><span>${e[0].toUpperCase() + e.slice(1)}</span></label>`).join('')}</div></div>` : ''}
+      `<label class="e-${e}"><input type="radio" name="estado" value="${e}" ${e === c.estado ? 'checked' : ''}><span>${e[0].toUpperCase() + e.slice(1)}</span></label>`).join('')}</div></div>` : ''}
     <button class="btn primary full">Guardar cita</button>
     ${c ? `${waBtn(p0?.tel, msgCita(c), '💬 Enviar recordatorio', 'btn wa full')}
       <button type="button" class="btn danger full" data-act="borrar-cita" data-id="${c.id}">Borrar cita</button>` : ''}
